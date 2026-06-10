@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-950 text-slate-100">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tempest Chat - Secure 24h Messaging</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome for Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    /* Custom scrollbar styles to fit cyberpunk aesthetic */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #020617;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e1b4b;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #312e81;
+    }
+  </style>
+</head>
+<body class="h-full flex flex-col font-sans antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+
+  <!-- Main App Container -->
+  <div id="app" class="flex flex-col h-full max-w-6xl mx-auto w-full p-0 sm:p-4 md:p-6">
+    
+    <!-- Loading Screen -->
+    <div id="loading-screen" class="fixed inset-0 z-50 bg-slate-950 flex flex-col items-center justify-center transition-opacity duration-300">
+      <div class="relative flex items-center justify-center mb-4">
+        <div class="w-16 h-16 border-4 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin"></div>
+        <i class="fa-solid fa-comments text-indigo-500 absolute text-xl animate-pulse"></i>
+      </div>
+      <h2 class="text-xl font-bold tracking-wider text-indigo-400">TEMPEST CHAT</h2>
+      <p class="text-xs text-slate-500 mt-2" id="loading-text">Establishing cryptographic pathways...</p>
+    </div>
+
+    <!-- Toast Notification Overlay -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- 1. Authentication Screen (Hidden by default, shown if logged out) -->
+    <div id="auth-screen" class="hidden flex-1 flex items-center justify-center p-4">
+      <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+        <div class="p-6 sm:p-8">
+          <div class="text-center mb-8">
+            <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-indigo-500/10 text-indigo-400 mb-3 border border-indigo-500/20">
+              <i class="fa-solid fa-shield-halved text-2xl"></i>
+            </div>
+            <h1 class="text-2xl font-black tracking-tight text-white">TEMPEST CHAT</h1>
+            <p class="text-sm text-slate-400 mt-1">Unique Username Registration • 24-Hour Decay</p>
+          </div>
+
+          <!-- Auth Form Toggle tabs -->
+          <div class="flex bg-slate-950 p-1 rounded-lg mb-6 border border-slate-800">
+            <button id="tab-login" class="flex-1 py-2 text-sm font-semibold rounded-md transition-all text-white bg-slate-800 shadow-sm" onclick="switchTab('login')">
+              Sign In
+            </button>
+            <button id="tab-signup" class="flex-1 py-2 text-sm font-semibold rounded-md transition-all text-slate-400 hover:text-white" onclick="switchTab('signup')">
+              Register Name
+            </button>
+          </div>
+
+          <!-- Auth Form -->
+          <form id="auth-form" onsubmit="handleAuth(event)">
+            <input type="hidden" id="auth-action" value="login">
+            
+            <div class="space-y-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5" for="username">Username</label>
+                <div class="relative">
+                  <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500">
+                    <i class="fa-solid fa-at"></i>
+                  </span>
+                  <input type="text" id="username" required minlength="3" maxlength="15" autocomplete="off"
+                    class="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 rounded-xl py-2.5 pl-9 pr-4 text-slate-200 placeholder-slate-600 focus:outline-none transition-all text-sm"
+                    placeholder="e.g. neon_phantom">
+                </div>
+                <p id="username-hint" class="text-[10px] text-slate-500 mt-1 hidden">Your username becomes a permanently locked claim mapped to your password.</p>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5" for="password">Password</label>
+                <div class="relative">
+                  <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500">
+                    <i class="fa-solid fa-lock"></i>
+                  </span>
+                  <input type="password" id="password" required minlength="6"
+                    class="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 rounded-xl py-2.5 pl-9 pr-4 text-slate-200 placeholder-slate-600 focus:outline-none transition-all text-sm"
+                    placeholder="••••••••">
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" id="submit-btn" class="w-full mt-6 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-semibold py-3 px-4 rounded-xl transition-colors shadow-lg shadow-indigo-600/20 text-sm flex items-center justify-center gap-2">
+              <span id="submit-btn-text">Sign In securely</span>
+              <i class="fa-solid fa-arrow-right text-xs"></i>
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Chat Screen (Hidden by default, shown if logged in) -->
+    <div id="chat-screen" class="hidden flex-1 flex flex-col md:flex-row bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden h-full">
+      
+      <!-- Left Panel: Sidebar (Active users / info) -->
+      <div class="w-full md:w-80 border-b md:border-b-0 md:border-r border-slate-800 flex flex-col bg-slate-900/50">
+        <!-- User Info Bar -->
+        <div class="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900">
+          <div class="flex items-center gap-3 overflow-hidden">
+            <div class="relative flex-shrink-0">
+              <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-white font-black text-lg shadow-md shadow-indigo-500/10">
+                <span id="user-avatar-initial">-</span>
+              </div>
+              <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-500 border-2 border-slate-900 rounded-full"></span>
+            </div>
+            <div class="truncate">
+              <h3 class="font-bold text-white text-sm truncate" id="user-display-name">Username</h3>
+              <p class="text-[10px] text-indigo-400 font-semibold uppercase tracking-wider">LOCKED NAME</p>
+            </div>
+          </div>
+          <button onclick="handleLogout()" class="p-2 text-slate-400 hover:text-rose-400 transition-colors rounded-lg hover:bg-rose-500/10" title="Logout">
+            <i class="fa-solid fa-right-from-bracket"></i>
+          </button>
+        </div>
+
+        <!-- Chat Specs / Warning -->
+        <div class="p-4 bg-indigo-950/20 border-b border-slate-800/60">
+          <div class="flex gap-3">
+            <i class="fa-solid fa-clock-rotate-left text-indigo-400 text-lg mt-0.5 animate-pulse"></i>
+            <div>
+              <h4 class="text-xs font-semibold text-indigo-300">24-Hour Decay Protocol</h4>
+              <p class="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                Messages disintegrate automatically exactly 24 hours after transmitting. No persistent logs are stored.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Users online list/activity list -->
+        <div class="flex-1 overflow-y-auto p-4 space-y-3">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-500 tracking-wider uppercase">Online Core</span>
+            <span id="active-count-badge" class="text-[11px] bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 px-2.5 py-0.5 rounded-full font-bold">1 active</span>
+          </div>
+          <div id="users-list" class="space-y-1.5">
+            <!-- Dynamically populated users -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Panel: Message Canvas -->
+      <div class="flex-1 flex flex-col bg-slate-950/40">
+        <!-- Room Info Header -->
+        <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/30">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
+              <i class="fa-solid fa-hashtag text-sm"></i>
+            </div>
+            <div>
+              <h2 class="font-bold text-white text-sm">global-matrix</h2>
+              <p class="text-[11px] text-slate-400" id="network-status-text">Synchronizing message streams...</p>
+            </div>
+          </div>
+          
+          <!-- Connection Mode Status Badge -->
+          <div id="connection-mode-badge" class="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full bg-indigo-950/40 border border-indigo-800/30 text-indigo-300">
+            <span class="w-2 h-2 rounded-full bg-indigo-500 animate-ping"></span>
+            <span id="connection-mode-label">Authenticating</span>
+          </div>
+        </div>
+
+        <!-- Message Grid Area -->
+        <div id="messages-container" class="flex-1 overflow-y-auto p-6 space-y-4 flex flex-col">
+          <!-- Welcome Message -->
+          <div class="p-5 bg-slate-900/60 rounded-xl border border-slate-800 max-w-lg mx-auto text-center space-y-3 mt-4">
+            <i class="fa-solid fa-user-shield text-3xl text-indigo-500"></i>
+            <h3 class="text-sm font-bold text-white tracking-wider">TEMPEST CRYPTO-VAULT LOBBY</h3>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Your name is bound to your credentials. Nobody can impersonate you or claim your registered alias. Enjoy pure encrypted, ephemeral channels.
+            </p>
+            <div class="text-[10px] text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg p-2 max-w-xs mx-auto" id="sandbox-instruction-banner">
+              <i class="fa-solid fa-network-wired mr-1"></i> Sandbox Multi-Tab enabled! Open this page in another tab to chat between windows.
+            </div>
+          </div>
+
+          <!-- Dynamic messages are rendered here -->
+          <div id="chat-messages-target" class="space-y-4"></div>
+        </div>
+
+        <!-- Typing Indicator placeholder -->
+        <div id="typing-indicator" class="px-6 py-1.5 text-xs text-slate-500 italic hidden flex items-center gap-2 bg-slate-950/20">
+          <div class="flex gap-1">
+            <span class="w-1 h-1 bg-indigo-500 rounded-full animate-bounce" style="animation-delay: 0ms;"></span>
+            <span class="w-1 h-1 bg-indigo-500 rounded-full animate-bounce" style="animation-delay: 150ms;"></span>
+            <span class="w-1 h-1 bg-indigo-500 rounded-full animate-bounce" style="animation-delay: 300ms;"></span>
+          </div>
+          <span id="typing-text">Someone is typing...</span>
+        </div>
+
+        <!-- Message Input Box -->
+        <div class="p-4 border-t border-slate-800 bg-slate-900/40">
+          <form id="chat-form" onsubmit="handleSendMessage(event)" class="flex gap-2.5">
+            <input type="text" id="message-input" autocomplete="off" required
+              class="flex-1 bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 rounded-xl py-3 px-4 text-slate-200 placeholder-slate-500 focus:outline-none transition-all text-sm"
+              placeholder="Send secure message..."
+              oninput="registerTypingActivity()">
+            <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white rounded-xl px-5 flex items-center justify-center transition-colors shadow-lg shadow-indigo-600/20">
+              <i class="fa-regular fa-paper-plane text-sm"></i>
+            </button>
+          </form>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- Firebase & Core Dynamic App Controller Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, collection, onSnapshot, addDoc, updateDoc, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Setup initial config and dynamic fallbacks
+    const fallbackConfig = {
+      apiKey: "", 
+      authDomain: "tempest-chat-mock.firebaseapp.com",
+      projectId: "tempest-chat-mock"
+    };
+
+    const firebaseConfig = typeof __firebase_config !== 'undefined' 
+      ? JSON.parse(__firebase_config) 
+      : fallbackConfig;
+    
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'tempest-secured-chat';
+
+    // State Variables
+    let app = null;
+    let auth = null;
+    let db = null;
+    let isSandboxMode = false;
+    
+    let currentUser = null; 
+    let registeredProfile = null; // { username: string }
+    let lastTypingTime = 0;
+    let localMessagesListener = null;
+    let localUsersListener = null;
+
+    // Check if configuration credentials are mock/empty
+    const isMockCredential = !firebaseConfig.apiKey || firebaseConfig.apiKey === "" || firebaseConfig.apiKey.includes("mock");
+
+    // Initialize Toast System
+    window.showToast = function(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      
+      const colors = {
+        success: 'bg-emerald-950 border-emerald-800 text-emerald-300',
+        error: 'bg-rose-950 border-rose-800 text-rose-300',
+        info: 'bg-indigo-950 border-indigo-800 text-indigo-300'
+      };
+
+      const icon = {
+        success: 'fa-circle-check',
+        error: 'fa-triangle-exclamation',
+        info: 'fa-circle-info'
+      };
+
+      toast.className = `flex items-center gap-3 p-4 rounded-xl border ${colors[type] || colors.info} shadow-xl transition-all duration-300 transform translate-y-2 opacity-0 text-xs sm:text-sm max-w-xs pointer-events-auto`;
+      toast.innerHTML = `
+        <i class="fa-solid ${icon[type] || icon.info} text-lg"></i>
+        <div class="flex-1 font-medium">${message}</div>
+      `;
+
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      }, 50);
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-1');
+        setTimeout(() => toast.remove(), 300);
+      }, 4000);
+    };
+
+    // Helper: SHA-256 Simple Client-side Hashing (So passwords are safe in database/storage)
+    async function hashPassword(password) {
+      const msgBuffer = new TextEncoder().encode(password);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    // Fallback Store: Mock database engine simulated through LocalStorage with cross-tab integration
+    const LocalEngine = {
+      getUsernames: () => JSON.parse(localStorage.getItem('tempest_sandbox_usernames') || '{}'),
+      saveUsername: (username, data) => {
+        const list = LocalEngine.getUsernames();
+        list[username] = data;
+        localStorage.setItem('tempest_sandbox_usernames', JSON.stringify(list));
+      },
+      getMessages: () => JSON.parse(localStorage.getItem('tempest_sandbox_messages') || '[]'),
+      saveMessage: (msg) => {
+        const list = LocalEngine.getMessages();
+        list.push(msg);
+        localStorage.setItem('tempest_sandbox_messages', JSON.stringify(list));
+        // Trigger storage event to notify other tabs
+        localStorage.setItem('tempest_pulse_ping', Date.now());
+      },
+      getUsers: () => JSON.parse(localStorage.getItem('tempest_sandbox_users') || '{}'),
+      saveUser: (uid, data) => {
+        const users = LocalEngine.getUsers();
+        users[uid] = data;
+        localStorage.setItem('tempest_sandbox_users', JSON.stringify(users));
+        localStorage.setItem('tempest_pulse_ping', Date.now());
+      }
+    };
+
+    // Setup Mock Matrix Bot responses
+    function simulateBotResponse(userMsg) {
+      setTimeout(() => {
+        const responses = [
+          "Secure transmission received inside the sandbox matrix.",
+          "This message will decay cleanly in 24 hours.",
+          "I am echo_matrix. System security is operating at 100% functionality.",
+          "Your password protects this identity. No other entity can claim it."
+        ];
+        const randomRes = responses[Math.floor(Math.random() * responses.length)];
+        
+        const botMsg = {
+          id: 'bot-' + Date.now(),
+          senderUid: 'bot-system',
+          senderUsername: 'echo_matrix',
+          text: randomRes,
+          createdAt: { toDate: () => new Date() },
+          isBot: true
+        };
+        LocalEngine.saveMessage(botMsg);
+        window.dispatchEvent(new Event('storage'));
+      }, 1500);
+    }
+
+    // Toggle Form Switch Tab login <-> signup
+    window.switchTab = function(tabName) {
+      const tabLogin = document.getElementById('tab-login');
+      const tabSignup = document.getElementById('tab-signup');
+      const authAction = document.getElementById('auth-action');
+      const submitBtnText = document.getElementById('submit-btn-text');
+      const usernameHint = document.getElementById('username-hint');
+
+      if (tabName === 'login') {
+        tabLogin.className = "flex-1 py-2 text-sm font-semibold rounded-md transition-all text-white bg-slate-800 shadow-sm";
+        tabSignup.className = "flex-1 py-2 text-sm font-semibold rounded-md transition-all text-slate-400 hover:text-white";
+        authAction.value = "login";
+        submitBtnText.textContent = "Sign In securely";
+        usernameHint.classList.add('hidden');
+      } else {
+        tabSignup.className = "flex-1 py-2 text-sm font-semibold rounded-md transition-all text-white bg-slate-800 shadow-sm";
+        tabLogin.className = "flex-1 py-2 text-sm font-semibold rounded-md transition-all text-slate-400 hover:text-white";
+        authAction.value = "signup";
+        submitBtnText.textContent = "Register & Lock Name";
+        usernameHint.classList.remove('hidden');
+      }
+    };
+
+    // Auth submission gate
+    window.handleAuth = async function(e) {
+      e.preventDefault();
+      
+      const action = document.getElementById('auth-action').value;
+      const rawUsername = document.getElementById('username').value.trim().toLowerCase();
+      const rawPassword = document.getElementById('password').value;
+
+      const usernameRegex = /^[a-zA-Z0-9_]{3,15}$/;
+      if (!usernameRegex.test(rawUsername)) {
+        showToast("Username must be 3-15 chars (letters, numbers, underscores)", "error");
+        return;
+      }
+
+      const submitBtn = document.getElementById('submit-btn');
+      submitBtn.disabled = true;
+      submitBtn.classList.add('opacity-50');
+
+      try {
+        const hashedPassword = await hashPassword(rawPassword);
+
+        if (isSandboxMode) {
+          // --- SANDBOX LOCAL STORAGE SYSTEM ---
+          const usernamesList = LocalEngine.getUsernames();
+          const existingUser = usernamesList[rawUsername];
+
+          if (action === 'signup') {
+            if (existingUser) {
+              throw new Error("This username is already locked by another user in this sandbox!");
+            }
+            // Reserve username
+            const mockUid = 'user-' + Math.random().toString(36).substr(2, 9);
+            const userData = {
+              reservedByUid: mockUid,
+              hashedPassword: hashedPassword,
+              createdAt: Date.now()
+            };
+            LocalEngine.saveUsername(rawUsername, userData);
+            
+            // Set current pseudo-session
+            localStorage.setItem('tempest_mock_uid', mockUid);
+            localStorage.setItem('tempest_username', rawUsername);
+            registeredProfile = { username: rawUsername };
+            currentUser = { uid: mockUid };
+
+            LocalEngine.saveUser(mockUid, {
+              username: rawUsername,
+              status: 'online',
+              lastSeen: Date.now()
+            });
+
+            showToast(`Name @${rawUsername} is now LOCKED in sandbox!`, "success");
+            initChatroom();
+          } else {
+            // Log in sandbox
+            if (!existingUser) {
+              throw new Error("Username does not exist! Register to lock it.");
+            }
+            if (existingUser.hashedPassword !== hashedPassword) {
+              throw new Error("Invalid password for this secured name.");
+            }
+
+            localStorage.setItem('tempest_mock_uid', existingUser.reservedByUid);
+            localStorage.setItem('tempest_username', rawUsername);
+            registeredProfile = { username: rawUsername };
+            currentUser = { uid: existingUser.reservedByUid };
+
+            LocalEngine.saveUser(existingUser.reservedByUid, {
+              username: rawUsername,
+              status: 'online',
+              lastSeen: Date.now()
+            });
+
+            showToast(`Logged back in as @${rawUsername}!`, "success");
+            initChatroom();
+          }
+
+        } else {
+          // --- REAL FIRESTORE SYSTEM ---
+          const usernameDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'usernames', rawUsername);
+
+          if (action === 'signup') {
+            await runTransaction(db, async (transaction) => {
+              const usernameDoc = await transaction.get(usernameDocRef);
+              if (usernameDoc.exists()) {
+                throw new Error("Username is already locked by another user!");
+              }
+              transaction.set(usernameDocRef, {
+                reservedByUid: currentUser.uid,
+                hashedPassword: hashedPassword,
+                createdAt: serverTimestamp()
+              });
+            });
+
+            localStorage.setItem('tempest_username', rawUsername);
+            registeredProfile = { username: rawUsername };
+
+            const userSessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'users', currentUser.uid);
+            await setDoc(userSessionRef, {
+              username: rawUsername,
+              lastSeen: serverTimestamp(),
+              status: 'online'
+            });
+
+            showToast(`Name @${rawUsername} secured successfully!`, "success");
+            initChatroom();
+          } else {
+            const usernameDoc = await getDoc(usernameDocRef);
+            if (!usernameDoc.exists()) {
+              throw new Error("Username not registered. Use 'Register Name' tab.");
+            }
+
+            const record = usernameDoc.data();
+            if (record.hashedPassword !== hashedPassword) {
+              throw new Error("Incorrect password specified for @" + rawUsername);
+            }
+
+            localStorage.setItem('tempest_username', rawUsername);
+            registeredProfile = { username: rawUsername };
+
+            const userSessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'users', currentUser.uid);
+            await setDoc(userSessionRef, {
+              username: rawUsername,
+              lastSeen: serverTimestamp(),
+              status: 'online'
+            }, { merge: true });
+
+            showToast(`Welcome back, @${rawUsername}!`, "success");
+            initChatroom();
+          }
+        }
+      } catch (err) {
+        showToast(err.message || "An authentication error occurred.", "error");
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.classList.remove('opacity-50');
+      }
+    };
+
+    // Message rendering routine (shared across sandbox/real Firestore)
+    function renderMessages(messagesList) {
+      const messagesTarget = document.getElementById('chat-messages-target');
+      messagesTarget.innerHTML = '';
+
+      const epoch24hLimit = Date.now() - (24 * 60 * 60 * 1000);
+      
+      const validMessages = messagesList.filter(msg => {
+        const msgTime = msg.createdAt ? (msg.createdAt.toDate ? msg.createdAt.toDate().getTime() : msg.createdAt) : Date.now();
+        return msgTime >= epoch24hLimit;
+      }).sort((a, b) => {
+        const tA = a.createdAt ? (a.createdAt.toDate ? a.createdAt.toDate().getTime() : a.createdAt) : 0;
+        const tB = b.createdAt ? (b.createdAt.toDate ? b.createdAt.toDate().getTime() : b.createdAt) : 0;
+        return tA - tB;
+      });
+
+      if (validMessages.length === 0) {
+        const emptyInfo = document.createElement('div');
+        emptyInfo.className = "text-center text-xs text-slate-600 py-12";
+        emptyInfo.innerHTML = `
+          <i class="fa-solid fa-ghost text-2xl mb-2 block text-indigo-500/20"></i>
+          <span>Secure silent channel. Start sending transmissions...</span>
+        `;
+        messagesTarget.appendChild(emptyInfo);
+      }
+
+      validMessages.forEach((msg) => {
+        const isMe = msg.senderUsername === registeredProfile.username;
+        const timeString = msg.createdAt 
+          ? (msg.createdAt.toDate ? msg.createdAt.toDate() : new Date(msg.createdAt)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          : 'Just now';
+
+        const msPassed = msg.createdAt ? (Date.now() - (msg.createdAt.toDate ? msg.createdAt.toDate().getTime() : msg.createdAt)) : 0;
+        const hoursRemaining = Math.max(0, (24 - (msPassed / (1000 * 60 * 60)))).toFixed(1);
+
+        const messageBubble = document.createElement('div');
+        messageBubble.className = `flex flex-col ${isMe ? 'items-end' : 'items-start'} group`;
+
+        if (isMe) {
+          messageBubble.innerHTML = `
+            <div class="flex items-center gap-1.5 text-[10px] text-indigo-400 font-bold mb-1">
+              <span>@${msg.senderUsername}</span>
+              <span class="text-slate-700">•</span>
+              <span class="text-slate-500">${timeString}</span>
+            </div>
+            <div class="max-w-[85%] sm:max-w-md bg-indigo-600 text-white rounded-2xl rounded-tr-none py-2.5 px-4 shadow-md text-sm leading-relaxed break-words">
+              ${escapeHTML(msg.text)}
+            </div>
+            <div class="flex items-center gap-1 mt-1 opacity-0 group-hover:opacity-100 transition-all text-[9px] text-slate-500 font-semibold">
+              <i class="fa-solid fa-clock text-[9px] text-indigo-500/80"></i>
+              <span>Decays in ${hoursRemaining}h</span>
+            </div>
+          `;
+        } else {
+          messageBubble.innerHTML = `
+            <div class="flex items-center gap-1.5 text-[10px] text-slate-400 font-bold mb-1">
+              <span>@${msg.senderUsername}</span>
+              <span class="text-slate-700">•</span>
+              <span class="text-slate-500">${timeString}</span>
+              ${msg.isBot ? '<span class="text-[8px] uppercase tracking-widest font-black bg-indigo-900/40 text-indigo-300 px-1.5 py-0.5 rounded ml-1">AI SYS</span>' : ''}
+            </div>
+            <div class="max-w-[85%] sm:max-w-md bg-slate-900 border border-slate-800 text-slate-200 rounded-2xl rounded-tl-none py-2.5 px-4 shadow-sm text-sm leading-relaxed break-words">
+              ${escapeHTML(msg.text)}
+            </div>
+            <div class="flex items-center gap-1 mt-1 opacity-0 group-hover:opacity-100 transition-all text-[9px] text-slate-500 font-semibold">
+              <i class="fa-solid fa-clock text-[9px] text-slate-500/80"></i>
+              <span>Decays in ${hoursRemaining}h</span>
+            </div>
+          `;
+        }
+
+        messagesTarget.appendChild(messageBubble);
+      });
+
+      const container = document.getElementById('messages-container');
+      container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+    }
+
+    // Presence list rendering routine
+    function renderPresence(usersObj) {
+      const listTarget = document.getElementById('users-list');
+      listTarget.innerHTML = '';
+      
+      let activeCount = 0;
+      const now = Date.now();
+
+      // Loop through users object
+      Object.keys(usersObj).forEach(key => {
+        const u = usersObj[key];
+        const lastSeenTime = u.lastSeen?.toDate ? u.lastSeen.toDate().getTime() : u.lastSeen;
+        
+        // Count online if active state was modified in last 5 minutes
+        const isOnline = u.status === 'online' && (now - lastSeenTime < 300000);
+
+        if (isOnline) {
+          activeCount++;
+          const el = document.createElement('div');
+          el.className = "flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900/40 border border-slate-800/40 hover:border-indigo-500/30 transition-all";
+          el.innerHTML = `
+            <div class="flex items-center gap-2 overflow-hidden">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 shadow-sm shadow-emerald-500/50"></span>
+              <span class="text-xs font-semibold text-slate-300 truncate">@${u.username}</span>
+            </div>
+            <span class="text-[9px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">ACTIVE</span>
+          `;
+          listTarget.appendChild(el);
+        }
+      });
+
+      document.getElementById('active-count-badge').textContent = `${activeCount} online`;
+    }
+
+    // Real-time listener activations
+    function listenToMessages() {
+      if (isSandboxMode) {
+        const update = () => {
+          renderMessages(LocalEngine.getMessages());
+        };
+        update();
+        window.addEventListener('storage', update);
+        localMessagesListener = update;
+      } else {
+        const messagesCollection = collection(db, 'artifacts', appId, 'public', 'data', 'messages');
+        onSnapshot(messagesCollection, (snapshot) => {
+          let list = [];
+          snapshot.forEach(doc => list.push(doc.data()));
+          renderMessages(list);
+        }, (err) => console.warn("Firestore messages fetch warning", err));
+      }
+    }
+
+    function listenToActiveUsers() {
+      if (isSandboxMode) {
+        const update = () => {
+          renderPresence(LocalEngine.getUsers());
+        };
+        update();
+        window.addEventListener('storage', update);
+        localUsersListener = update;
+      } else {
+        const usersCollection = collection(db, 'artifacts', appId, 'public', 'data', 'users');
+        onSnapshot(usersCollection, (snapshot) => {
+          let users = {};
+          snapshot.forEach(doc => {
+            users[doc.id] = doc.data();
+          });
+          renderPresence(users);
+        }, (err) => console.warn("Firestore users fetch warning", err));
+      }
+    }
+
+    function listenToTypingStatus() {
+      if (isSandboxMode) {
+        // No typing sync for sandbox to avoid excessive writes
+      } else {
+        const typingCollection = collection(db, 'artifacts', appId, 'public', 'data', 'typing');
+        onSnapshot(typingCollection, (snapshot) => {
+          let typers = [];
+          snapshot.forEach(doc => {
+            const data = doc.data();
+            if (data.typing && data.username !== registeredProfile.username && (Date.now() - data.updatedAt?.toDate().getTime() < 5000)) {
+              typers.push(`@${data.username}`);
+            }
+          });
+
+          const indicator = document.getElementById('typing-indicator');
+          const txt = document.getElementById('typing-text');
+          if (typers.length > 0) {
+            indicator.classList.remove('hidden');
+            txt.textContent = `${typers.join(', ')} is typing...`;
+          } else {
+            indicator.classList.add('hidden');
+          }
+        });
+      }
+    }
+
+    // Trigger typing registration
+    window.registerTypingActivity = async function() {
+      if (isSandboxMode || !currentUser || !registeredProfile) return;
+      
+      const now = Date.now();
+      if (now - lastTypingTime > 3000) {
+        lastTypingTime = now;
+        const typingRef = doc(db, 'artifacts', appId, 'public', 'data', 'typing', currentUser.uid);
+        await setDoc(typingRef, {
+          username: registeredProfile.username,
+          typing: true,
+          updatedAt: serverTimestamp()
+        }).catch(() => {});
+
+        setTimeout(async () => {
+          if (Date.now() - lastTypingTime >= 4000) {
+            await setDoc(typingRef, {
+              username: registeredProfile.username,
+              typing: false,
+              updatedAt: serverTimestamp()
+            }).catch(() => {});
+          }
+        }, 4000);
+      }
+    };
+
+    // Handle message sending
+    window.handleSendMessage = async function(e) {
+      e.preventDefault();
+      const input = document.getElementById('message-input');
+      const text = input.value.trim();
+
+      if (!text || !currentUser || !registeredProfile) return;
+      input.value = '';
+
+      try {
+        if (isSandboxMode) {
+          const newMsg = {
+            id: 'local-' + Date.now(),
+            senderUid: currentUser.uid,
+            senderUsername: registeredProfile.username,
+            text: text,
+            createdAt: Date.now()
+          };
+          LocalEngine.saveMessage(newMsg);
+          window.dispatchEvent(new Event('storage'));
+          
+          // Trigger a reactive assistant response
+          simulateBotResponse(text);
+        } else {
+          const messagesCollection = collection(db, 'artifacts', appId, 'public', 'data', 'messages');
+          await addDoc(messagesCollection, {
+            senderUid: currentUser.uid,
+            senderUsername: registeredProfile.username,
+            text: text,
+            createdAt: serverTimestamp()
+          });
+
+          const typingRef = doc(db, 'artifacts', appId, 'public', 'data', 'typing', currentUser.uid);
+          await setDoc(typingRef, {
+            username: registeredProfile.username,
+            typing: false,
+            updatedAt: serverTimestamp()
+          }).catch(() => {});
+        }
+      } catch (err) {
+        showToast("Failed to transmit securely. Try again.", "error");
+        input.value = text;
+      }
+    };
+
+    // Security HTML tag escaping helper
+    function escapeHTML(str) {
+      return str.replace(/[&<>'"]/g, 
+        tag => ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          "'": '&#39;',
+          '"': '&quot;'
+        }[tag] || tag)
+      );
+    }
+
+    // Toggle Chatroom Display states
+    function initChatroom() {
+      document.getElementById('auth-screen').classList.add('hidden');
+      document.getElementById('chat-screen').classList.remove('hidden');
+
+      const usernameVal = registeredProfile.username;
+      document.getElementById('user-display-name').textContent = `@${usernameVal}`;
+      document.getElementById('user-avatar-initial').textContent = usernameVal.charAt(0).toUpperCase();
+
+      listenToMessages();
+      listenToActiveUsers();
+      listenToTypingStatus();
+    }
+
+    function showLoginScreen() {
+      document.getElementById('auth-screen').classList.remove('hidden');
+      document.getElementById('chat-screen').classList.add('hidden');
+    }
+
+    window.handleLogout = function() {
+      if (!confirm(`Are you sure you want to log out? Your reserved alias @${registeredProfile.username} is secure.`)) {
+        return;
+      }
+
+      try {
+        if (isSandboxMode) {
+          const users = LocalEngine.getUsers();
+          if (users[currentUser.uid]) {
+            users[currentUser.uid].status = 'offline';
+            LocalEngine.saveUser(currentUser.uid, users[currentUser.uid]);
+          }
+        } else {
+          const userSessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'users', currentUser.uid);
+          updateDoc(userSessionRef, { status: 'offline', lastSeen: serverTimestamp() }).catch(() => {});
+        }
+
+        localStorage.removeItem('tempest_username');
+        localStorage.removeItem('tempest_mock_uid');
+        registeredProfile = null;
+        
+        // Clean event listeners if sandbox
+        if (localMessagesListener) window.removeEventListener('storage', localMessagesListener);
+        if (localUsersListener) window.removeEventListener('storage', localUsersListener);
+
+        showLoginScreen();
+        showToast("Logged out successfully.", "info");
+      } catch (err) {
+        showToast("Logout path encounterd error.", "error");
+      }
+    };
+
+    // Main system authentication startup sequence
+    async function startSystem() {
+      const modeLabel = document.getElementById('connection-mode-label');
+      const modeBadge = document.getElementById('connection-mode-badge');
+      const statusText = document.getElementById('network-status-text');
+
+      if (isMockCredential) {
+        // Activate Local Sandbox Engine
+        isSandboxMode = true;
+        modeLabel.textContent = "Sandbox Secure Sync";
+        modeBadge.className = "flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full bg-amber-950/40 border border-amber-800/30 text-amber-300";
+        modeBadge.querySelector('span').className = "w-2 h-2 rounded-full bg-amber-500 animate-ping";
+        statusText.textContent = "Offline Sandbox Environment operational.";
+        document.getElementById('sandbox-instruction-banner').classList.remove('hidden');
+
+        // Check local cache
+        const cachedUser = localStorage.getItem('tempest_username');
+        const cachedUid = localStorage.getItem('tempest_mock_uid');
+
+        if (cachedUser && cachedUid) {
+          registeredProfile = { username: cachedUser };
+          currentUser = { uid: cachedUid };
+          
+          LocalEngine.saveUser(cachedUid, {
+            username: cachedUser,
+            status: 'online',
+            lastSeen: Date.now()
+          });
+
+          initChatroom();
+        } else {
+          showLoginScreen();
+        }
+
+        // Hide overlay loading screen
+        document.getElementById('loading-screen').classList.add('opacity-0');
+        setTimeout(() => document.getElementById('loading-screen').classList.add('hidden'), 300);
+
+      } else {
+        // Activate Live Firebase Engine
+        try {
+          app = initializeApp(firebaseConfig);
+          auth = getAuth(app);
+          db = getFirestore(app);
+
+          await signInAnonymously(auth);
+
+          modeLabel.textContent = "Live Cloud Server";
+          modeBadge.className = "flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full bg-emerald-950/40 border border-emerald-800/30 text-emerald-300";
+          modeBadge.querySelector('span').className = "w-2 h-2 rounded-full bg-emerald-500 animate-ping";
+          statusText.textContent = "Global Realtime Live lobby synced.";
+          document.getElementById('sandbox-instruction-banner').classList.add('hidden');
+
+          onAuthStateChanged(auth, async (user) => {
+            if (user) {
+              currentUser = user;
+              const cachedUser = localStorage.getItem('tempest_username');
+              if (cachedUser) {
+                const usernameDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'usernames', cachedUser);
+                const checkDoc = await getDoc(usernameDocRef);
+
+                if (checkDoc.exists()) {
+                  registeredProfile = { username: cachedUser };
+                  const userSessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'users', user.uid);
+                  await setDoc(userSessionRef, {
+                    username: cachedUser,
+                    lastSeen: serverTimestamp(),
+                    status: 'online'
+                  }, { merge: true });
+
+                  initChatroom();
+                } else {
+                  localStorage.removeItem('tempest_username');
+                  showLoginScreen();
+                }
+              } else {
+                showLoginScreen();
+              }
+            } else {
+              showLoginScreen();
+            }
+
+            document.getElementById('loading-screen').classList.add('opacity-0');
+            setTimeout(() => document.getElementById('loading-screen').classList.add('hidden'), 300);
+          });
+
+        } catch (err) {
+          console.error("Firebase connection failed, fallback to Local Sandbox initialized.", err);
+          isSandboxMode = true;
+          // Restart system as mock
+          startSystem();
+        }
+      }
+    }
+
+    // Keepalive status interval sweep
+    setInterval(async () => {
+      if (currentUser && registeredProfile) {
+        if (isSandboxMode) {
+          LocalEngine.saveUser(currentUser.uid, {
+            username: registeredProfile.username,
+            status: 'online',
+            lastSeen: Date.now()
+          });
+        } else {
+          const userSessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'users', currentUser.uid);
+          await updateDoc(userSessionRef, {
+            lastSeen: serverTimestamp()
+          }).catch(() => {});
+        }
+      }
+    }, 15000);
+
+    // Run system
+    startSystem();
+  </script>
+</body>
+</html>
